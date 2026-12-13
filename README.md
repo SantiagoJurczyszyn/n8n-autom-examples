@@ -6,7 +6,7 @@ They were built during the course **"IA y automatización de flujos de trabajo"*
 
 | Workflow | What it does | Main nodes |
 | --- | --- | --- |
-| **Job Radar** (`job-radar-telegram.json`) | Scores a daily list of job offers against a candidate profile and sends the best matches to Telegram | Form Trigger, Code (JavaScript), Google Gemini, Telegram |
+| ** Job Scraper to Telegram** (`job-radar-telegram.json`) | Scores a daily list of job offers against a candidate profile and sends the best matches to Telegram | Form Trigger, Code (JavaScript), Google Gemini, Telegram |
 | **Expense Tracker** (`expense-tracker-telegram-gemini.json`) | Logs expenses sent to a Telegram bot as text, a receipt photo or a voice note | Telegram Trigger, If, HTTP Request (Gemini API), Google Sheets |
 
 ---
