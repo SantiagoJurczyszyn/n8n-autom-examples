@@ -11,7 +11,7 @@ They were built during the course **"IA y automatización de flujos de trabajo"*
 
 ---
 
-## 1. Job Radar
+## 1. Job Scraper to Telegram
 
 A daily job digest in Markdown goes in. A ranked shortlist comes out in Telegram, with salary, currency, location and the reason for each score.
 
