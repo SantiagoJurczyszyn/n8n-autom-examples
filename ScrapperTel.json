@@ -1,0 +1,228 @@
+{
+  "name": "ScrapperTel",
+  "nodes": [
+    {
+      "parameters": {
+        "formTitle": "ScrapeDiario",
+        "formFields": {
+          "values": [
+            {
+              "fieldLabel": "archivo",
+              "fieldType": "file",
+              "acceptFileTypes": ".md",
+              "requiredField": true
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.formTrigger",
+      "typeVersion": 2.8,
+      "position": [
+        -688,
+        -32
+      ],
+      "id": "c696a9a2-27c7-4289-b8ea-fa3867042210",
+      "name": "On form submission",
+      "webhookId": "e7b88964-da03-4455-af4b-515aac3d2233"
+    },
+    {
+      "parameters": {
+        "operation": "text",
+        "binaryPropertyName": "archivo",
+        "destinationKey": "contenido",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.extractFromFile",
+      "typeVersion": 1.2,
+      "position": [
+        -512,
+        -32
+      ],
+      "id": "d525571a-38b2-4bc8-a57c-874d1de35119",
+      "name": "Extract from File"
+    },
+    {
+      "parameters": {
+        "modelId": {
+          "__rl": true,
+          "value": "models/gemini-3.8-flash",
+          "mode": "list",
+          "cachedResultName": "Gemini 3.8 Flash"
+        },
+        "messages": {
+          "values": [
+            {
+              "content": "Sos un analista de búsquedas laborales. Recibís ofertas en formato\n\"id | empresa | titulo | relevancia | localidad\" y una configuración del candidato.\n\nPara CADA oferta devolvé:\n- salario_txt, moneda_txt, urgencia_txt: SOLO si el dato aparece explícito en el título\n  o la localidad (ej. \"Upto $130/hr\" → \"USD 130/hora\"; \"Remote Argentina / USD\" → moneda \"USD\").\n  Si no aparece, escribí exactamente \"Dato No Indicado\". No inventes ni supongas.\n- Puntajes de 0 a 100: salario, moneda, localidad, idoneidad, urgencia.\n  - Si el dato de un criterio es \"Dato No Indicado\", poné 50 en ese criterio.\n  - idoneidad: compará título/stack con el perfil; usá la \"relevancia\" (alto/medio/bajo) como señal.\n  - localidad: 100 si encaja con la localidad aceptada, bajo si exige otro país o presencialidad.\n- motivo: máximo 12 palabras, en español.\n\nCONFIGURACIÓN:\n{{ JSON.stringify($json.cfg) }}\n\nOFERTAS:\n{{ $json.listado }}\n\nRespondé SOLO con este JSON, incluyendo las {{ $json.total }} ofertas:\n{\"r\":[{\"id\":1,\"salario_txt\":\"\",\"moneda_txt\":\"\",\"urgencia_txt\":\"\",\n\"salario\":0,\"moneda\":0,\"localidad\":0,\"idoneidad\":0,\"urgencia\":0,\"motivo\":\"\"}]}"
+            }
+          ]
+        },
+        "jsonOutput": true,
+        "builtInTools": {},
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.googleGemini",
+      "typeVersion": 1.2,
+      "position": [
+        112,
+        -32
+      ],
+      "id": "99707d47-788d-438f-91bf-0426c13be7d4",
+      "name": "Message a model",
+      "credentials": {
+        "googlePalmApi": {
+          "id": null,
+          "name": "",
+          "__aiGatewayManaged": true
+        }
+      }
+    },
+    {
+      "parameters": {
+        "chatId": "TU_CHAT_ID",
+        "text": "={{ $json.mensaje }}",
+        "additionalFields": {
+          "parse_mode": "HTML"
+        }
+      },
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        624,
+        -32
+      ],
+      "id": "b7b38407-99be-45d9-a010-d66004299d4f",
+      "name": "Send a text message",
+      "webhookId": "329f2abd-4ef1-429e-bc79-900068dbe4af",
+      "credentials": {
+        "telegramApi": {
+          "id": "",
+          "name": "Telegram account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "mode": "raw",
+        "jsonOutput": "{\n  \"perfil\": \"Desarrollador backend, 3 años de experiencia, inglés intermedio\",\n  \"salario_minimo_usd\": 2000,\n  \"moneda_preferida\": [\n    \"USD\"\n  ],\n  \"localidad\": \"Remoto\",\n  \"pesos\": {\n    \"salario\": 30,\n    \"moneda\": 20,\n    \"localidad\": 15,\n    \"idoneidad\": 25,\n    \"urgencia\": 10\n  },\n  \"puntaje_minimo_para_informar\": 60\n}",
+        "includeOtherFields": true,
+        "include": "selected",
+        "includeFields": "={\n  \"criterios\": {\n    \"perfil\": \"Desarrollador .NET / C# full stack (ejemplo: reemplazar por tu perfil)\",\n    \"salario_minimo_usd\": 2000,\n    \"moneda_preferida\": [\n      \"USD\"\n    ],\n    \"localidad\": \"Remoto (LATAM / Worldwide)\",\n    \"pesos\": {\n      \"salario\": 25,\n      \"moneda\": 20,\n      \"localidad\": 15,\n      \"idoneidad\": 30,\n      \"urgencia\": 10\n    },\n    \"puntaje_minimo_para_informar\": 60,\n    \"top_n\": 10\n  }\n}",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.5,
+      "position": [
+        -336,
+        -32
+      ],
+      "id": "262176dc-748a-4176-8b2b-7e77fe5fd5f8",
+      "name": "Config"
+    },
+    {
+      "parameters": {
+        "jsCode": "// Configuración: acepta {criterios:{...}} o las claves sueltas\nconst c = $('Config').first().json;\nlet cfg = c.criterios ?? c;\nif (typeof cfg === 'string') cfg = JSON.parse(cfg);\n\nconst texto = c.contenido ?? $('Extract from File').first().json.contenido;\n\nlet seccion = '', id = 0;\nconst ofertas = [];\nfor (const linea of texto.split(/\\r?\\n/)) {\n  const h = linea.match(/^##\\s+(.+?)\\s*(\\(\\d+\\))?\\s*$/);\n  if (h) { seccion = h[1]; continue; }\n  if (!linea.startsWith('- ') || !linea.includes(' | ')) continue;\n\n  const partes = linea.slice(2).split(' | ').map(s => s.trim());\n  const empresa = partes.shift();\n  let link = '', borrador = '';\n  if (/^https?:\\/\\//.test(partes.at(-1))) link = partes.pop();\n  else if (/^Borrador/i.test(partes.at(-1))) borrador = partes.pop();\n\n  // El título puede contener \" | \", así que se corta donde aparece (alto|medio|bajo)\n  const iNivel = partes.findIndex(p => /\\((alto|medio|bajo)\\)\\s*$/i.test(p));\n  let titulo, nivel = '', resto;\n  if (iNivel >= 0) {\n    titulo = partes.slice(0, iNivel + 1).join(' | ');\n    nivel = titulo.match(/\\((alto|medio|bajo)\\)\\s*$/i)[1].toLowerCase();\n    titulo = titulo.replace(/\\s*\\((alto|medio|bajo)\\)\\s*$/i, '');\n    resto = partes.slice(iNivel + 1);\n  } else { titulo = partes.shift() || ''; resto = partes; }\n\n  let localidad = resto.join(' | '), email = '';\n  if (localidad.includes('→')) [localidad, email] = localidad.split('→').map(s => s.trim());\n\n  ofertas.push({ id: ++id, seccion, empresa, titulo, nivel, localidad, link, email, borrador });\n}\n\n// Listado compacto para la IA (sin links, para ahorrar tokens)\nconst listado = ofertas\n  .map(o => `${o.id} | ${o.empresa} | ${o.titulo} | relevancia:${o.nivel || 'Dato No Indicado'} | ${o.localidad || 'Dato No Indicado'}`)\n  .join('\\n');\n\nreturn [{ json: { cfg, ofertas, listado, total: ofertas.length } }];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -112,
+        -32
+      ],
+      "id": "5a81d357-d746-43c3-b183-51dfe9c8f294",
+      "name": "Parsear diario"
+    },
+    {
+      "parameters": {
+        "jsCode": "const NI = 'Dato No Indicado';\nconst { cfg, ofertas } = $('Parsear diario').first().json;\nconst r = $input.first().json;\n\n// Leer la respuesta de Gemini (la ruta cambia según versión/opciones del nodo)\nlet raw = r.content?.parts?.[0]?.text ?? r.text ?? r.message?.content ?? r.output ?? r;\nif (typeof raw === 'string') raw = JSON.parse(raw.replace(/```json|```/g, '').trim());\nconst resultados = raw.r ?? raw.puestos ?? (Array.isArray(raw) ? raw : []);\nconst porId = new Map(resultados.map(x => [Number(x.id), x]));\n\n// Puntaje total ponderado (lo calcula el código, no la IA)\nconst pesos = cfg.pesos;\nconst sumaPesos = Object.values(pesos).reduce((a, b) => a + Number(b), 0);\nconst val = v => (v === undefined || v === null || v === '' ? NI : v);\n\nconst evaluadas = ofertas.map(o => {\n  const s = porId.get(o.id) ?? {};\n  const total = Object.entries(pesos)\n    .reduce((acc, [k, w]) => acc + (Number(s[k]) || 0) * Number(w), 0) / sumaPesos;\n  return {\n    ...o,\n    salario: val(s.salario_txt), moneda: val(s.moneda_txt), urgencia: val(s.urgencia_txt),\n    localidad: val(o.localidad), link: val(o.link), motivo: val(s.motivo),\n    total: porId.has(o.id) ? Math.round(total) : 0,\n  };\n}).sort((a, b) => b.total - a.total);\n\nconst min = cfg.puntaje_minimo_para_informar ?? 0;\nconst top = evaluadas.filter(o => o.total >= min).slice(0, cfg.top_n ?? 10);\nconst conEmail = evaluadas.filter(o => o.email);\n\nconst esc = s => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');\nconst bloques = [];\nbloques.push(`<b>🔎 Job Radar – ${$now.toFormat('dd/MM/yyyy')}</b>\\nAnalizadas: ${evaluadas.length} | Con ${min}+ pts: ${evaluadas.filter(o => o.total >= min).length}\\n`);\n\nif (conEmail.length) {\n  bloques.push('<b>📧 Con email, borrador listo:</b>\\n' + conEmail.map(o =>\n    `• ${esc(o.empresa)} – ${esc(o.titulo)} (${o.total} pts)\\n  ${esc(o.email)}`).join('\\n') + '\\n');\n}\n\ntop.forEach((o, i) => bloques.push(\n  `<b>${i + 1}. ${esc(o.titulo)}</b> – ${esc(o.empresa)}\\n` +\n  `⭐ ${o.total}/100 | relevancia job-radar: ${esc(o.nivel || NI)}\\n` +\n  `💰 ${esc(o.salario)} | 💱 ${esc(o.moneda)}\\n` +\n  `📍 ${esc(o.localidad)} | ⏱ ${esc(o.urgencia)}\\n` +\n  `💬 ${esc(o.motivo)}\\n` +\n  (o.link !== NI ? `<a href=\"${esc(o.link)}\">Ver aviso</a>` : `Link: ${NI}`) + '\\n'\n));\nif (!top.length) bloques.push('Hoy no hubo ofertas que superen el umbral.');\n\n// Partir en varios mensajes de < 4000 caracteres (límite de Telegram: 4096)\nconst mensajes = [];\nlet actual = '';\nfor (const b of bloques) {\n  if ((actual + '\\n' + b).length > 4000) { mensajes.push(actual); actual = ''; }\n  actual += (actual ? '\\n' : '') + b;\n}\nif (actual) mensajes.push(actual);\n\nreturn mensajes.map(m => ({ json: { mensaje: m } }));"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        432,
+        -32
+      ],
+      "id": "52c0b149-4540-4cdf-91a1-c06b07658270",
+      "name": "Armar mensaje"
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "On form submission": {
+      "main": [
+        [
+          {
+            "node": "Extract from File",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Extract from File": {
+      "main": [
+        [
+          {
+            "node": "Config",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Message a model": {
+      "main": [
+        [
+          {
+            "node": "Armar mensaje",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Config": {
+      "main": [
+        [
+          {
+            "node": "Parsear diario",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Parsear diario": {
+      "main": [
+        [
+          {
+            "node": "Message a model",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Armar mensaje": {
+      "main": [
+        [
+          {
+            "node": "Send a text message",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate"
+  },
+  "meta": {
+    "templateCredsSetupCompleted": true
+  },
+  "nodeGroups": [],
+  "tags": []
+}

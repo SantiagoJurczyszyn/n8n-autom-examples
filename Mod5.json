@@ -1,0 +1,358 @@
+{
+  "name": "Mod5",
+  "nodes": [
+    {
+      "parameters": {
+        "updates": [
+          "message"
+        ],
+        "additionalFields": {}
+      },
+      "type": "n8n-nodes-base.telegramTrigger",
+      "typeVersion": 1.5,
+      "position": [
+        -800,
+        -16
+      ],
+      "id": "ddc966c7-9cf1-497a-8354-e15a0171a6e7",
+      "name": "Telegram Trigger",
+      "webhookId": "ab8e811c-2f5d-47b7-bb08-53ee476947e3",
+      "credentials": {
+        "telegramApi": {
+          "id": "",
+          "name": "Telegram account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 4
+          },
+          "conditions": [
+            {
+              "id": "38f41a5e-3a5c-419b-aa42-7f6b13d9a846",
+              "leftValue": "={{ $json.message.photo ? true : ($json.message.voice ? true : false) }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.4,
+      "position": [
+        -608,
+        -16
+      ],
+      "id": "03ea27e8-53d6-46df-8d83-853c893842d5",
+      "name": "If"
+    },
+    {
+      "parameters": {
+        "resource": "file",
+        "fileId": "={{ ($json.message.photo ? $json.message.photo[$json.message.photo.length - 1].file_id : null) || ($json.message.voice ? $json.message.voice.file_id : null) }}",
+        "additionalFields": {}
+      },
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        -368,
+        -112
+      ],
+      "id": "7aade638-af4f-4d1c-a5e9-484d4dd96cf7",
+      "name": "Get a file",
+      "webhookId": "f803dee1-11af-47b0-87dd-9dcdc0163cf8",
+      "credentials": {
+        "telegramApi": {
+          "id": "",
+          "name": "Telegram account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "// 1. Forzamos la lectura del archivo real desde la memoria/disco de N8N\n\n// El '0' es el indice del item, y 'data' es el nombre del campo binario por defecto\n\nconst binaryDataBuffer = await this.helpers.getBinaryDataBuffer(0,'data');\n\n//2. Obtenemos los metadatos (tipode archivo)\nconst metadata = items[0].binary.data;\n\n//3. Devolvemos el Base64 real que Google necesita\n\nreturn {\n json: {\n  base64: binaryDataBuffer.toString('base64'),\n  mimeType: metadata.mimeType,\n   //Intentamos recuperar el texto si venia con la foto\n   caption: $('Telegram Trigger').item.json.message.caption || \"\"\n }\n};"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -160,
+        -112
+      ],
+      "id": "d16498da-927a-4e2c-bd0a-2e35822a8039",
+      "name": "Code in JavaScript"
+    },
+    {
+      "parameters": {
+        "jsCode": "\n// Unificamos la entrada para Gemini (Texto o Multimedia)\n\nconst input = items[0].json;\nconst tieneMedia = !!input.base64;\n\nlet textoUsuario = \"\";\n\nif (tieneMedia) {\n    if (input.mimeType && input.mimeType.includes(\"audio\")) {\n        textoUsuario = \"AUDIO DEL USUARIO (Analiza el gasto mencionado)\";\n    } else {\n        textoUsuario = input.caption || \"Foto de ticket/comprobante\";\n    }\n} else {\n    textoUsuario = input.message?.text || \"\";\n}\n\nconst prompt = `Actúa como mi contador personal.\nAnaliza este input (Texto, Audio o Foto de ticket) y extrae los datos del gasto.\n\nINPUT USUARIO: \"${textoUsuario}\"\n\nTU TAREA: Genera un JSON estricto con:\n- \"item\": Qué se compró (breve).\n- \"categoria\": Elige una (Supermercado, Transporte, Servicios, Ocio, Salud, Varios).\n- \"monto\": El número (sin signos).\n\nSi no encuentras un gasto claro, devuelve monto 0.`;\n\nconst parts = [{ text: prompt }];\n\nif (tieneMedia) {\n    parts.push({\n        inline_data: {\n            mime_type: input.mimeType,\n            data: input.base64\n        }\n    });\n}\n\nreturn {\n    json: {\n        geminiBody: {\n            contents: [\n                {\n                    parts: parts\n                }\n            ]\n        }\n    }\n};\n"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        16,
+        0
+      ],
+      "id": "4304c5e8-d8c3-43bc-83b0-05aeb5fd11ca",
+      "name": "Code in JavaScript1"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://generativelanguage.googleapis.com/v1beta/models/gemini-3.8-flash:generateContent?key=TU_GEMINI_API_KEY",
+        "sendBody": true,
+        "bodyParameters": {
+          "parameters": [
+            {
+              "name": "contents",
+              "value": "={{ $json.geminiBody.contents }}"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        240,
+        0
+      ],
+      "id": "f946b98c-0376-4bf3-9ab6-d2f648fc41a8",
+      "name": "HTTP Request"
+    },
+    {
+      "parameters": {
+        "jsCode": "\nconst text = $input.first().json.candidates[0].content.parts[0].text;\n\nconst jsonMatch = text.match(/\\{[\\s\\S]*\\}/);\n\nconst resultado = JSON.parse(jsonMatch ? jsonMatch[0] : '{}');\n\nreturn {\n    json: resultado\n};\n"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        432,
+        0
+      ],
+      "id": "01300ee2-8b3d-405b-ad97-718eb2cade5c",
+      "name": "Code in JavaScript2"
+    },
+    {
+      "parameters": {
+        "operation": "append",
+        "documentId": {
+          "__rl": true,
+          "value": "ID_DE_TU_PLANILLA",
+          "mode": "list",
+          "cachedResultName": "Finanzas"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "gid=0",
+          "mode": "list",
+          "cachedResultName": "Hoja 1"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "Fecha": "={{ $now }}",
+            "Item": "={{ $json.item }}",
+            "Categoria": "={{ $json.categoria }}",
+            "Monto": "={{ $json.monto }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "Fecha",
+              "displayName": "Fecha",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Item",
+              "displayName": "Item",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Categoria",
+              "displayName": "Categoria",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Monto",
+              "displayName": "Monto",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        656,
+        0
+      ],
+      "id": "5fbc130e-1d06-4897-8ab7-ae50627936ae",
+      "name": "Append row in sheet",
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "",
+          "name": "Google Sheets account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "chatId": "={{ $('Telegram Trigger').item.json.message.chat.id }}",
+        "text": "=💸 Gasto Registrado📝 💰 {{ $json.Item }}{{ $json.Monto }}📂{{ $json.Categoria }}",
+        "additionalFields": {}
+      },
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        848,
+        0
+      ],
+      "id": "8bc814b2-0fc7-4f6b-b3a7-8647e3e87397",
+      "name": "Send a text message",
+      "webhookId": "fe0aa0c0-d32d-47a8-8c94-9e1f8656bc81",
+      "credentials": {
+        "telegramApi": {
+          "id": "",
+          "name": "Telegram account"
+        }
+      }
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Telegram Trigger": {
+      "main": [
+        [
+          {
+            "node": "If",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "If": {
+      "main": [
+        [
+          {
+            "node": "Get a file",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Code in JavaScript1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get a file": {
+      "main": [
+        [
+          {
+            "node": "Code in JavaScript",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Code in JavaScript": {
+      "main": [
+        [
+          {
+            "node": "Code in JavaScript1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Code in JavaScript1": {
+      "main": [
+        [
+          {
+            "node": "HTTP Request",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "HTTP Request": {
+      "main": [
+        [
+          {
+            "node": "Code in JavaScript2",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Code in JavaScript2": {
+      "main": [
+        [
+          {
+            "node": "Append row in sheet",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Append row in sheet": {
+      "main": [
+        [
+          {
+            "node": "Send a text message",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate"
+  },
+  "meta": {
+    "templateCredsSetupCompleted": true
+  },
+  "nodeGroups": [],
+  "tags": []
+}
